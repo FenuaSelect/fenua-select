@@ -1574,6 +1574,13 @@ footer{border-top:1px solid rgba(32,234,255,.28)!important;background:rgba(2,8,2
 #fenua-avis .avis-cta:hover{transform:translateY(-2px);filter:brightness(1.08)}
 @media(max-width:600px){#fenua-avis{width:calc(100% - 24px);margin:25px auto 30px;padding:30px 17px;border-radius:18px}#fenua-avis .avis-copy{font-size:14px}#fenua-avis .avis-cta{width:100%;box-sizing:border-box}}
 @media(prefers-reduced-motion:reduce){#fenua-avis .avis-cta{transition:none}}
+
+#fenua-avis .avis-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;max-width:950px;margin:22px auto 8px;text-align:left}
+#fenua-avis .avis-card{padding:17px;border:1px solid rgba(125,250,255,.38);border-radius:15px;background:rgba(5,10,30,.62);box-shadow:0 0 14px rgba(0,238,255,.09)}
+#fenua-avis .avis-card-stars{color:#ffe58a;font-size:20px;letter-spacing:2px;text-shadow:0 0 8px rgba(255,180,71,.5)}
+#fenua-avis .avis-card-name{margin:7px 0 5px;color:#7dfaff;font-weight:900}
+#fenua-avis .avis-card-comment{margin:0;color:#f4eafa;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#fenua-avis .avis-empty{color:#7dfaff}
 </style>
 
 </head>
@@ -2098,7 +2105,7 @@ document.addEventListener("DOMContentLoaded", function () {
   <div class="avis-stars" aria-label="Cinq étoiles décoratives, aucune note client affichée" role="img">☆ ☆ ☆ ☆ ☆</div>
   <h3>Vous avez commandé chez FENUA SELECT ?</h3>
   <p class="avis-copy">Votre expérience nous intéresse ! Partagez votre avis et aidez d'autres clients à découvrir notre boutique.</p>
-  <p class="avis-coming">Bientôt vos témoignages ici !</p>
+  <div id="fenua-avis-list" class="avis-list" aria-live="polite"><p class="avis-coming">Chargement des avis clients…</p></div>
   <p class="avis-thanks">Merci pour votre confiance et votre fidélité 💜</p>
   <a class="avis-cta" href="https://docs.google.com/forms/d/e/1FAIpQLSdhmRC6E3Smj-J_nmPhjq4yBZoSXT6i67PfHZLcMAgK-BKnNQ/viewform?usp=dialog" target="_blank" rel="noopener noreferrer" aria-label="Donner mon avis sur Fenua Select via Google Forms">⭐ Donner mon avis</a>
 </section>
@@ -5816,6 +5823,67 @@ updateCart();
   .gta-subtitle{font-size:9px !important}
 }
 </style>
+
+
+<script id="fenua-avis-google-sheets">
+(() => {
+  const csvUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfg6i4Gw1uhRH2o7Bp5r29cJe_RwMa12jhJb2mJiYB__Ut2C1mw0bYAUmZtIxg6sHUW8mPk0_79_1v/pub?gid=675032470&single=true&output=csv";
+  const container = document.getElementById("fenua-avis-list");
+  if (!container) return;
+
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') { quoted = !quoted; }
+      else if (ch === ',' && !quoted) { row.push(cell); cell = ""; }
+      else if ((ch === '\\n' || ch === '\\r') && !quoted) {
+        if (ch === '\\r' && text[i + 1] === '\\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      } else cell += ch;
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function safeText(value) {
+    return String(value || "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  }
+
+  fetch(csvUrl)
+    .then(response => { if (!response.ok) throw new Error("Chargement impossible"); return response.text(); })
+    .then(csv => {
+      const rows = parseCSV(csv);
+      const reviews = rows.slice(1).filter(row => row.slice(0, 3).some(value => String(value || "").trim()));
+      container.replaceChildren();
+      if (!reviews.length) {
+        const message = document.createElement("p");
+        message.className = "avis-coming avis-empty";
+        message.textContent = "Les avis clients validés apparaîtront ici.";
+        container.appendChild(message);
+        return;
+      }
+      reviews.forEach(row => {
+        const name = String(row[0] || "").trim();
+        const rawRating = String(row[1] || "").trim();
+        const comment = String(row[2] || "").trim();
+        const rating = Math.max(0, Math.min(5, parseInt(rawRating.replace(/[^0-9]/g, ""), 10) || 0));
+        if (!name && !comment) return;
+        const card = document.createElement("article");
+        card.className = "avis-card";
+        card.innerHTML = '<div class="avis-card-stars" aria-label="' + rating + ' étoiles sur 5">' + "★".repeat(rating) + "☆".repeat(5-rating) + '</div>' +
+          (name ? '<p class="avis-card-name">' + safeText(name) + '</p>' : '') +
+          (comment ? '<p class="avis-card-comment">' + safeText(comment) + '</p>' : '');
+        container.appendChild(card);
+      });
+    })
+    .catch(() => {
+      container.innerHTML = '<p class="avis-coming">Les avis ne sont pas disponibles pour le moment. Réessayez un peu plus tard.</p>';
+    });
+})();
+</script>
 
 </body>
 </html>
